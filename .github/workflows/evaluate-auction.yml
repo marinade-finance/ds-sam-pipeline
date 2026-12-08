@@ -58,6 +58,14 @@ jobs:
           echo "Running auction: $run_id"
           pnpm run cli -- auction -c "$inputs_dir/config.json" --inputs-source APIS --cache-inputs --cache-dir-path "$inputs_dir" -o "$outputs_dir" > /dev/null
           popd
+      - name: Check the auction epoch
+        run: |
+          auction_epoch=$(jq '.auctionData.epoch' "${{ env.outputs_dir }}/results.json")
+          if [[ "$auction_epoch" != "${{ inputs.epoch }}" ]]
+          then
+            echo "Auction computed epoch $auction_epoch but the chain is in epoch ${{ inputs.epoch }}, an input feed lags"
+            exit 1
+          fi
       - name: Create a PR
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
