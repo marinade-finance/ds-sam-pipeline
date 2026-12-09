@@ -96,7 +96,7 @@ jobs:
             body_file="$RUNNER_TEMP/pr-body.md"
             {
               echo "> [!WARNING]"
-              echo "> The auction epoch check was skipped. Verify \`auctionData.epoch\` in results.json and relabel the results if it lags."
+              echo "> The auction epoch check was skipped. Verify \`auctionData.epoch\` in results.json. If it lags, merge this PR unchanged and relabel the results in a follow-up PR; a commit pushed here stops the apply from running on merge."
               echo
               cat "$outputs_dir/summary.md"
             } > "$body_file"
