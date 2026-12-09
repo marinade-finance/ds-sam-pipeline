@@ -114,35 +114,3 @@ jobs:
           git push -u origin "$branch_name"
           pr_url=$(gh pr create -B main -t "Publish Auction Results ($run_id)" -F "$body_file")
           echo "PR created: $pr_url"
-          echo "pr_url=$pr_url" >> $GITHUB_ENV
-      - name: Notify success
-        if: success()
-        env:
-          DISCORD_AUCTION_WEBHOOK_URL: ${{ secrets.DISCORD_AUCTION_WEBHOOK_URL }}
-        run: |
-          echo "Sending Discord success notification..."
-          curl "$DISCORD_AUCTION_WEBHOOK_URL" -H "Content-Type: application/json" -d '{
-            "embeds": [
-              {
-                "title": "Auction PR ('"$run_id"') prepared",
-                "url": "'"$pr_url"'",
-                "color": "5661687"
-              }
-            ]
-          }'
-          echo "Discord success notification sent"
-      - name: Notify failure
-        if: failure()
-        env:
-          DISCORD_AUCTION_WEBHOOK_URL: ${{ secrets.DISCORD_AUCTION_WEBHOOK_URL }}
-        run: |
-          echo "Sending Discord failure notification..."
-          curl "$DISCORD_AUCTION_WEBHOOK_URL" -H "Content-Type: application/json" -d '{
-            "embeds": [
-              {
-                "title": "Auction PR preparation failed!",
-                "color": "15539236"
-              }
-            ]
-          }'
-          echo "Discord failure notification sent"
