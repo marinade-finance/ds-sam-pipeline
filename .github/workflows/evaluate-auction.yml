@@ -11,6 +11,11 @@ on:
         description: 'Current slot in epoch'
         required: true
         type: number
+      skip_epoch_check:
+        description: 'Skip the auction epoch check (an input feed lags past the epoch end)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   auction:
@@ -37,8 +42,12 @@ jobs:
         with:
           version: 9
       - name: Run the auction
+        env:
+          EPOCH: ${{ inputs.epoch }}
+          SLOT: ${{ inputs.slot }}
         run: |
-          run_id="${{ inputs.epoch }}.${{ inputs.slot }}"
+          [[ $EPOCH =~ ^[0-9]+$ && $SLOT =~ ^[0-9]+$ ]] || exit 1
+          run_id="$EPOCH.$SLOT"
           echo "run_id=$run_id" >> $GITHUB_ENV
           mkdir auctions/$run_id
 
@@ -58,13 +67,40 @@ jobs:
           echo "Running auction: $run_id"
           pnpm run cli -- auction -c "$inputs_dir/config.json" --inputs-source APIS --cache-inputs --cache-dir-path "$inputs_dir" -o "$outputs_dir" > /dev/null
           popd
+      - name: Check the auction epoch
+        if: ${{ !inputs.skip_epoch_check }}
+        env:
+          CHAIN_EPOCH: ${{ inputs.epoch }}
+        run: |
+          auction_epoch=$(jq '.auctionData.epoch' "$outputs_dir/results.json")
+          if [[ "$auction_epoch" != "$CHAIN_EPOCH" ]]
+          then
+            echo "Auction computed epoch $auction_epoch but the chain is in epoch $CHAIN_EPOCH, an input feed lags"
+            exit 1
+          fi
+          validators_epoch=$(jq '[.validators[].epoch_stats[].epoch] | max' "$inputs_dir/validators.json")
+          if [[ "$validators_epoch" != "$CHAIN_EPOCH" ]]
+          then
+            echo "Validators feed is at epoch $validators_epoch but the chain is in epoch $CHAIN_EPOCH, the feed lags"
+            exit 1
+          fi
       - name: Create a PR
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          SKIP_EPOCH_CHECK: ${{ inputs.skip_epoch_check }}
         run: |
-          run_id="${{ env.run_id }}"
           branch_name="auction/$run_id"
-          outputs_dir="${{ env.outputs_dir }}"
+          body_file="$outputs_dir/summary.md"
+          if [[ $SKIP_EPOCH_CHECK == true ]]
+          then
+            body_file="$RUNNER_TEMP/pr-body.md"
+            {
+              echo "> [!WARNING]"
+              echo "> The auction epoch check was skipped. Verify \`auctionData.epoch\` in results.json. If it lags, merge this PR unchanged and relabel the results in a follow-up PR; a commit pushed here stops the apply from running on merge."
+              echo
+              cat "$outputs_dir/summary.md"
+            } > "$body_file"
+          fi
 
           git config --global user.name 'Autonomous Auction Pipeline'
           git config --global user.email 'bot@noreply.marinade.finance'
@@ -76,7 +112,7 @@ jobs:
           git commit -m "auction run $run_id"
           gh auth setup-git
           git push -u origin "$branch_name"
-          pr_url=$(gh pr create -B main -t "Publish Auction Results ($run_id)" -F "$outputs_dir/summary.md")
+          pr_url=$(gh pr create -B main -t "Publish Auction Results ($run_id)" -F "$body_file")
           echo "PR created: $pr_url"
           echo "pr_url=$pr_url" >> $GITHUB_ENV
       - name: Notify success
@@ -84,9 +120,6 @@ jobs:
         env:
           DISCORD_AUCTION_WEBHOOK_URL: ${{ secrets.DISCORD_AUCTION_WEBHOOK_URL }}
         run: |
-          run_id="${{ env.run_id }}"
-          pr_url="${{ env.pr_url }}"
-
           echo "Sending Discord success notification..."
           curl "$DISCORD_AUCTION_WEBHOOK_URL" -H "Content-Type: application/json" -d '{
             "embeds": [
