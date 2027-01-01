@@ -32,14 +32,14 @@ jobs:
           echo 'vote_account,rank,max_commission,target_stake' > "$scores_file"
           jq -r '.auctionData.validators[] | [.voteAccount, 0, 0, (.auctionStake.marinadeSamTargetSol | round)] | @csv' "$results_file" >> "$scores_file"
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_DEFAULT_REGION }}
       - name: Login to Amazon ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
       - name: Configure image
         run: |
           images=$(aws ecr describe-images --repository-name marinade.finance/validator-manager)
